@@ -1,40 +1,49 @@
 import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import { DarkTheme, NavigationContainer } from "@react-navigation/native";
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from "@react-navigation/native";
 
-import FastingScreen from "./screens/FastingScreen";
-import WeightScreen from "./screens/WeightScreen";
+// Updated imports pointing to the new src directory
+import FastingScreen from "./src/screens/FastingScreen/FastingScreen";
+import SettingsScreen from "./src/screens/SettingsScreen/SettingsScreen";
+import WeightScreen from "./src/screens/WeightScreen/WeightScreen";
+import { useStore } from "./src/store/useStore";
 
 const Tab = createBottomTabNavigator();
 
 export default function App() {
+  const { theme } = useStore();
+  const isDark = theme === "dark";
+
   return (
-    <NavigationContainer theme={DarkTheme}>
+    <NavigationContainer theme={isDark ? DarkTheme : DefaultTheme}>
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerStyle: {
-            backgroundColor: "#1E1E1E",
+            backgroundColor: isDark ? "#1E1E1E" : "#FFF",
             borderBottomWidth: 0,
             elevation: 0,
             shadowOpacity: 0,
           },
-          headerTintColor: "#FFF",
+          headerTintColor: isDark ? "#FFF" : "#000",
           tabBarStyle: {
-            backgroundColor: "#1E1E1E",
+            backgroundColor: isDark ? "#1E1E1E" : "#FFF",
             borderTopWidth: 0,
             elevation: 0,
           },
-          tabBarActiveTintColor: "#00E676",
+          tabBarActiveTintColor: isDark ? "#00E676" : "#BB86FC",
           tabBarInactiveTintColor: "#888",
           tabBarIcon: ({ focused, color, size }) => {
             let iconName;
-            if (route.name === "Fast") {
+            if (route.name === "Fast")
               iconName = focused ? "time" : "time-outline";
-              color = focused ? "#00E676" : color;
-            } else if (route.name === "Weight") {
+            else if (route.name === "Weight")
               iconName = focused ? "bar-chart" : "bar-chart-outline";
-              color = focused ? "#BB86FC" : color;
-            }
+            else if (route.name === "Settings")
+              iconName = focused ? "settings" : "settings-outline";
             return <Ionicons name={iconName} size={size} color={color} />;
           },
         })}
@@ -48,6 +57,11 @@ export default function App() {
           name="Weight"
           component={WeightScreen}
           options={{ title: "Weight Log" }}
+        />
+        <Tab.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{ title: "Settings" }}
         />
       </Tab.Navigator>
     </NavigationContainer>
