@@ -14,6 +14,7 @@ export default function FastingHistoryModal({
   onClose,
   pastFasts,
   colors,
+  onDeleteFast,
 }) {
   return (
     <Modal
@@ -39,7 +40,11 @@ export default function FastingHistoryModal({
           data={pastFasts}
           keyExtractor={(item, index) => item.id || index.toString()}
           renderItem={({ item }) => (
-            <HistoryCard fastData={item} colors={colors} />
+            <HistoryCard
+              fastData={item}
+              colors={colors}
+              onDelete={onDeleteFast}
+            />
           )}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}

@@ -1,297 +1,220 @@
+import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
 import {
+    Alert,
     Dimensions,
+    Pressable,
+    SafeAreaView,
     ScrollView,
-    StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View,
 } from "react-native";
 import { LineChart } from "react-native-chart-kit";
 
-// Updated store import
-import { SafeAreaView } from 'react-native';
+import WeightMeter from "../../components/WeightMeter";
 import { useStore } from "../../store/useStore";
+import { darkColors, lightColors } from "../../theme/colors";
+import { createStyles } from "./WeightScreen.styles";
 
 export default function WeightScreen() {
-  const { weightLogs, addWeightLog, theme } = useStore();
-  const [weightInput, setWeightInput] = useState("");
+  const {
+    weightLogs,
+    addWeightLog,
+    deleteWeightLog,
+    weightUnit,
+    setWeightUnit,
+    theme,
+  } = useStore();
+
+  // 1. Decouple Local Toggle UI from Global Async Storage recalculation loops
+  const [localUnit, setLocalUnit] = useState(weightUnit);
+  const [currentValue, setCurrentValue] = useState(
+    weightUnit === "kg" ? 70.0 : 154.0,
+  );
   const [date, setDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
   const isDark = theme === "dark";
-
-  const handleSave = () => {
-    if (!weightInput || isNaN(weightInput)) return;
-    addWeightLog(weightInput, date);
-    setWeightInput("");
-    setDate(new Date());
-  };
-
-  const chartData = {
-    labels:
-      weightLogs.length > 0
-        ? weightLogs
-            .slice(-5)
-            .map((log) =>
-              new Date(log.date).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-              }),
-            )
-        : ["No Data"],
-    datasets: [
-      {
-        data:
-          weightLogs.length > 0
-            ? weightLogs.slice(-5).map((log) => log.weight)
-            : [0],
-      },
-    ],
-  };
-
-  return (
-    <ScrollView
-      style={[styles.container, isDark ? styles.bgDark : styles.bgLight]}
-      contentContainerStyle={styles.content}
-    >
-      <View style={[styles.card, isDark ? styles.cardDark : styles.cardLight]}>
-        <Text
-          style={[
-            styles.cardTitle,
-            isDark ? styles.textDark : styles.textLight,
-          ]}
-        >
-          Log Weight
-        </Text>
-
-        <View style={styles.inputRow}>
-          <TextInput
-            style={[
-              styles.input,
-              isDark ? styles.inputDark : styles.inputLight,
-            ]}
-            placeholder="0.0"
-            placeholderTextColor="#888"
-            keyboardType="numeric"
-            value={weightInput}
-            onChangeText={setWeightInput}
-          />
-          <Text style={styles.unitText}>lbs/kg</Text>
-        </View>
-
-        <TouchableOpacity
-          style={[
-            styles.datePickerBtn,
-            isDark ? styles.inputDark : styles.inputLight,
-          ]}
-          onPress={() => setShowDatePicker(true)}
-        >
-          <Text
-            style={[
-              styles.datePickerText,
-              isDark ? styles.textDark : styles.textLight,
-            ]}
-          >
-            {date.toDateString()}
-          </Text>
-        </TouchableOpacity>
-
-        {showDatePicker && (
-          <DateTimePicker
-            value={date}
-            mode="date"
-            display="default"
-            maximumDate={new Date()}
-            onChange={(event, selectedDate) => {
-              setShowDatePicker(false);
-              if (selectedDate) setDate(selectedDate);
-            }}
-          />
-        )}
-
-        <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
-          <Text style={styles.saveButtonText}>Save Log</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={[styles.card, isDark ? styles.cardDark : styles.cardLight]}>
-        <Text
-          style={[
-            styles.cardTitle,
-            isDark ? styles.textDark : styles.textLight,
-          ]}
-        >
-          Weight Trend
-        </Text>
-        {weightLogs.length > 0 ? (
-          <LineChart
-            data={chartData}
-            width={Dimensions.get("window").width - 60}
-            height={220}
-            chartConfig={{
-              backgroundColor: isDark ? "#1E1E1E" : "#FFF",
-              backgroundGradientFrom: isDark ? "#1E1E1E" : "#FFF",
-              backgroundGradientTo: isDark ? "#1E1E1E" : "#FFF",
-              decimalPlaces: 1,
-              color: (opacity = 1) => `rgba(187, 134, 252, ${opacity})`,
-              labelColor: (opacity = 1) =>
-                isDark
-                  ? `rgba(255, 255, 255, ${opacity})`
-                  : `rgba(0, 0, 0, ${opacity})`,
-              style: { borderRadius: 16 },
-              propsForDots: { r: "4", strokeWidth: "2", stroke: "#BB86FC" },
-            }}
-            bezier
-            style={styles.chart}
-          />
-        ) : (
-          <Text style={styles.emptyText}>Log your weight to see trends.</Text>
-        )}
-      </View>
-
-      <View style={styles.historyContainer}>
-        <Text
-          style={[
-            styles.historyTitle,
-            isDark ? styles.textDark : styles.textLight,
-          ]}
-        >
-          Recent Logs
-        </Text>
-        {[...weightLogs].reverse().map((log) => (
-          <View
-            key={log.id}
-            style={[
-              styles.historyItem,
-              isDark ? styles.cardDark : styles.cardLight,
-            ]}
-          >
-            <Text style={styles.historyDate}>
-              {new Date(log.date).toDateString()}
-            </Text>
-            <Text
-              style={[
-                styles.historyWeight,
-                isDark ? styles.textDark : styles.textLight,
-              ]}
-            >
-              {log.weight}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  bgDark: { backgroundColor: "#121212" },
-  bgLight: { backgroundColor: "#F5F5F5" },
-  content: { padding: 20 },
-  card: { padding: 20, borderRadius: 15, marginBottom: 20 },
-  cardDark: { backgroundColor: "#1E1E1E" },
-  cardLight: {
-    backgroundColor: "#FFF",
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  cardTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 15 },
-  textDark: { color: "#FFF" },
-  textLight: { color: "#000" },
-  inputRow: { flexDirection: "row", alignItems: "center", marginBottom: 15 },
-  input: {
-    flex: 1,
-    fontSize: 24,
-    padding: 15,
-    borderRadius: 10,
-    textAlign: "center",
-  },
-  inputDark: { backgroundColor: "#2A2A2A", color: "#FFF" },
-  inputLight: { backgroundColor: "#F0F0F0", color: "#000" },
-  unitText: { color: "#888", fontSize: 18, marginLeft: 10 },
-  datePickerBtn: {
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-    marginBottom: 15,
-  },
-  datePickerText: { fontSize: 16 },
-  saveButton: {
-    backgroundColor: "#BB86FC",
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  saveButtonText: { color: "#121212", fontWeight: "bold", fontSize: 16 },
-  chart: { marginVertical: 8, borderRadius: 16 },
-  emptyText: { color: "#888", textAlign: "center", marginVertical: 20 },
-  historyContainer: { marginTop: 10 },
-  historyTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10 },
-  historyItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 10,
-  },
-  historyDate: { color: "#888" },
-  historyWeight: { fontWeight: "bold" },
-});
-
-import { darkColors, lightColors } from '../../theme/colors';
-import { createStyles } from './WeightScreen.styles';
-
-export default function WeightScreen() {
-  const { weightLogs, addWeightLog, theme } = useStore();
-  const [weightInput, setWeightInput] = useState('');
-  const [date, setDate] = useState(new Date());
-  const [showDatePicker, setShowDatePicker] = useState(false);
-
-  const isDark = theme === 'dark';
   const colors = isDark ? darkColors : lightColors;
   const styles = createStyles(colors);
 
-  const handleSave = () => {
-    if (!weightInput || isNaN(weightInput)) return;
-    addWeightLog(weightInput, date);
-    setWeightInput('');
-    setDate(new Date());
+  const kgToLbs = (kg) => parseFloat((kg * 2.20462).toFixed(1));
+  const lbsToKg = (lbs) => parseFloat((lbs / 2.20462).toFixed(1));
+
+  // Handle Asynchronous Unit Conversion Processing in the background
+  const handleUnitToggle = (selectedUnit) => {
+    if (selectedUnit === localUnit) return;
+
+    // UI responds instantly
+    setLocalUnit(selectedUnit);
+
+    // Defer heavy data recalculation loop to avoid freezing interactions
+    setTimeout(() => {
+      setWeightUnit(selectedUnit);
+      setCurrentValue(
+        selectedUnit === "kg" ? lbsToKg(currentValue) : kgToLbs(currentValue),
+      );
+    }, 16);
   };
 
-  const chartData = {
-    labels: weightLogs.length > 0 
-      ? weightLogs.slice(-5).map(log => new Date(log.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))
-      : ['No Data'],
-    datasets: [{ data: weightLogs.length > 0 ? weightLogs.slice(-5).map(log => log.weight) : [0] }]
+  const handleSave = () => {
+    const targetKgValue =
+      localUnit === "kg" ? currentValue : lbsToKg(currentValue);
+
+    // 2. Validate calendar date duplicates
+    const selectedDateString = date.toDateString();
+    const existingLogForDay = weightLogs.find(
+      (log) => new Date(log.date).toDateString() === selectedDateString,
+    );
+
+    if (existingLogForDay) {
+      Alert.alert(
+        "Entry Already Exists",
+        "You have already logged a weight reading for this day. Do you want to update it with your new reading?",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Overwrite",
+            onPress: () =>
+              addWeightLog(targetKgValue, date, existingLogForDay.id),
+          },
+        ],
+      );
+    } else {
+      addWeightLog(targetKgValue, date);
+    }
   };
+
+  // 3. Imputation (Carry-Forward Line-Graph generation) over the last 7 distinct calendar days
+  const generateImputedTimeline = () => {
+    const timelineData = [];
+    const timelineLabels = [];
+    const now = new Date();
+
+    for (let i = 6; i >= 0; i--) {
+      const day = new Date();
+      day.setDate(now.getDate() - i);
+      const dayString = day.toDateString();
+
+      timelineLabels.push(
+        day.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      );
+
+      const preciseMatch = weightLogs.find(
+        (log) => new Date(log.date).toDateString() === dayString,
+      );
+
+      if (preciseMatch) {
+        timelineData.push(preciseMatch.weight);
+      } else {
+        // Carry Forward: Locate closest previous chronologically recorded log entry
+        const previousLogs = weightLogs.filter(
+          (log) => new Date(log.date) < day,
+        );
+        if (previousLogs.length > 0) {
+          timelineData.push(previousLogs[previousLogs.length - 1].weight);
+        } else if (weightLogs.length > 0) {
+          timelineData.push(weightLogs[0].weight); // Fallback to earliest recorded
+        } else {
+          timelineData.push(
+            localUnit === "kg" ? currentValue : lbsToKg(currentValue),
+          ); // Global fallback baseline
+        }
+      }
+    }
+
+    // Convert values to match selected metric preferences
+    const displayDataset = timelineData.map((kgVal) =>
+      localUnit === "kg"
+        ? parseFloat(kgVal.toFixed(1))
+        : parseFloat(kgToLbs(kgVal).toFixed(1)),
+    );
+
+    return { labels: timelineLabels, datasets: [{ data: displayDataset }] };
+  };
+
+  const imputedChartData = generateImputedTimeline();
+  const displayLogsList = weightLogs.map((log) => ({
+    ...log,
+    displayWeight:
+      localUnit === "kg"
+        ? log.weight.toFixed(1)
+        : kgToLbs(log.weight).toFixed(1),
+  }));
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.content}>
-        
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Log Weight</Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.input}
-              placeholder="0.0"
-              placeholderTextColor={colors.subtext}
-              keyboardType="numeric"
-              value={weightInput}
-              onChangeText={setWeightInput}
-            />
-            <Text style={styles.unitText}>lbs/kg</Text>
+
+          <View style={styles.controlsRow}>
+            <TouchableOpacity
+              style={styles.datePickerBtn}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <Text style={styles.datePickerText}>
+                {date.toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.pillToggleContainer}>
+              <Pressable
+                style={[
+                  styles.pillButton,
+                  localUnit === "kg" && styles.pillButtonActive,
+                ]}
+                onPress={() => handleUnitToggle("kg")}
+              >
+                <Text
+                  style={[
+                    styles.pillText,
+                    localUnit === "kg" && styles.pillTextActive,
+                  ]}
+                >
+                  KG
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.pillButton,
+                  localUnit === "lbs" && styles.pillButtonActive,
+                ]}
+                onPress={() => handleUnitToggle("lbs")}
+              >
+                <Text
+                  style={[
+                    styles.pillText,
+                    localUnit === "lbs" && styles.pillTextActive,
+                  ]}
+                >
+                  LBS
+                </Text>
+              </Pressable>
+            </View>
           </View>
 
-          <TouchableOpacity style={styles.datePickerBtn} onPress={() => setShowDatePicker(true)}>
-            <Text style={styles.datePickerText}>{date.toDateString()}</Text>
-          </TouchableOpacity>
+          <Text style={styles.weightDisplayValue}>
+            {currentValue.toFixed(1)}{" "}
+            <Text style={{ fontSize: 16 }}>{localUnit}</Text>
+          </Text>
+
+          <WeightMeter
+            value={currentValue}
+            onValueChange={setCurrentValue}
+            min={localUnit === "kg" ? 30 : 65}
+            max={localUnit === "kg" ? 180 : 400}
+            colors={colors}
+          />
 
           {showDatePicker && (
             <DateTimePicker
@@ -311,12 +234,15 @@ export default function WeightScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* 4. Scrollable Weight Graph Window Wrapper Container */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Weight Trend</Text>
-          {weightLogs.length > 0 ? (
+          <Text style={styles.cardTitle}>
+            Weight Trend ({localUnit.toUpperCase()})
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <LineChart
-              data={chartData}
-              width={Dimensions.get('window').width - 60}
+              data={imputedChartData}
+              width={Math.max(Dimensions.get("window").width - 60, 480)} // Enforce scroll runway width bounds
               height={220}
               chartConfig={{
                 backgroundColor: colors.surface,
@@ -324,28 +250,42 @@ export default function WeightScreen() {
                 backgroundGradientTo: colors.surface,
                 decimalPlaces: 1,
                 color: (opacity = 1) => `rgba(187, 134, 252, ${opacity})`,
-                labelColor: (opacity = 1) => `rgba(${isDark ? '255, 255, 255' : '0, 0, 0'}, ${opacity})`,
+                labelColor: (opacity = 1) =>
+                  `rgba(${isDark ? "255, 255, 255" : "0, 0, 0"}, ${opacity})`,
                 style: { borderRadius: 16 },
-                propsForDots: { r: '4', strokeWidth: '2', stroke: colors.secondary }
+                propsForDots: {
+                  r: "4",
+                  strokeWidth: "2",
+                  stroke: colors.secondary,
+                },
               }}
               bezier
               style={styles.chart}
             />
-          ) : (
-            <Text style={styles.emptyText}>Log your weight to see trends.</Text>
-          )}
+          </ScrollView>
         </View>
 
         <View style={styles.historyContainer}>
           <Text style={styles.historyTitle}>Recent Logs</Text>
-          {[...weightLogs].reverse().map((log) => (
+          {[...displayLogsList].reverse().map((log) => (
             <View key={log.id} style={styles.historyItem}>
-              <Text style={styles.historyDate}>{new Date(log.date).toDateString()}</Text>
-              <Text style={styles.historyWeight}>{log.weight}</Text>
+              <View>
+                <Text style={styles.historyDate}>
+                  {new Date(log.date).toDateString()}
+                </Text>
+                <Text style={styles.historyWeight}>
+                  {log.displayWeight} {localUnit}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => deleteWeightLog(log.id)}
+                style={styles.deleteBtn}
+              >
+                <Ionicons name="trash-outline" size={20} color={colors.error} />
+              </TouchableOpacity>
             </View>
           ))}
         </View>
-
       </ScrollView>
     </SafeAreaView>
   );

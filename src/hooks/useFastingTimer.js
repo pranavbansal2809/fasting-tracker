@@ -7,7 +7,7 @@ export function useFastingTimer(fastStartTime, fastingPlan) {
   useEffect(() => {
     let interval;
     if (fastStartTime) {
-      setElapsedMs(Date.now() - fastStartTime); // immediate tick
+      setElapsedMs(Date.now() - fastStartTime);
       interval = setInterval(() => {
         setElapsedMs(Date.now() - fastStartTime);
       }, 1000);
@@ -25,13 +25,22 @@ export function useFastingTimer(fastStartTime, fastingPlan) {
   const isOvertime = remainingMs < 0;
   const displayMs = Math.abs(remainingMs);
 
-  const getBiologicalStage = (hours) => {
-    if (hours >= 18) return "Autophagy";
-    if (hours >= 12) return "Ketosis (Fat Burning)";
-    if (hours >= 8) return "Glycogen Depletion";
-    if (hours >= 2) return "Blood Sugar Drops";
-    return "Blood Sugar Rises";
+  const getBiologicalStages = (hours) => {
+    if (hours >= 18)
+      return { current: "Autophagy", next: "Max Benefits Reached" };
+    if (hours >= 12)
+      return { current: "Ketosis (Fat Burning)", next: "Autophagy at 18 hrs" };
+    if (hours >= 8)
+      return { current: "Glycogen Depletion", next: "Ketosis at 12 hrs" };
+    if (hours >= 2)
+      return {
+        current: "Blood Sugar Drops",
+        next: "Glycogen Depletion at 8 hrs",
+      };
+    return { current: "Blood Sugar Rises", next: "Blood Sugar Drops at 2 hrs" };
   };
+
+  const stages = getBiologicalStages(elapsedHours);
 
   return {
     elapsedMs,
@@ -41,7 +50,8 @@ export function useFastingTimer(fastStartTime, fastingPlan) {
     remainingMs,
     isOvertime,
     displayMs,
-    currentStage: getBiologicalStage(elapsedHours),
+    currentStage: stages.current,
+    nextStage: stages.next,
     formattedRemaining: formatMsToHMS(displayMs),
     formattedElapsed: formatMsToHMS(elapsedMs),
   };

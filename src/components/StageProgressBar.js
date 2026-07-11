@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 export default function StageProgressBar({
   progressPercent,
   currentStage,
+  nextStage,
   isActive,
   colors,
 }) {
@@ -19,12 +20,22 @@ export default function StageProgressBar({
         />
       </View>
       <View style={styles.textContainer}>
-        <Text style={[styles.label, { color: colors.text }]}>
-          Stage:{" "}
-          <Text style={{ color: colors.primary, fontWeight: "bold" }}>
-            {isActive ? currentStage : "Not Started"}
+        <View style={styles.stageMeta}>
+          <Text style={[styles.label, { color: colors.text }]}>
+            Stage:{" "}
+            <Text style={{ color: colors.primary, fontWeight: "bold" }}>
+              {isActive ? currentStage : "Not Started"}
+            </Text>
           </Text>
-        </Text>
+          {isActive && (
+            <Text style={[styles.label, { color: colors.text, marginTop: 4 }]}>
+              Up Next:{" "}
+              <Text style={{ color: colors.secondary, fontWeight: "bold" }}>
+                {nextStage}
+              </Text>
+            </Text>
+          )}
+        </View>
         <Text style={[styles.percent, { color: colors.subtext }]}>
           {Math.floor(progressPercent)}%
         </Text>
@@ -34,19 +45,20 @@ export default function StageProgressBar({
 }
 
 const styles = StyleSheet.create({
-  container: { width: "100%", marginBottom: 40 },
+  container: { width: "100%", marginBottom: 35 },
   background: {
     height: 16,
     borderRadius: 8,
     overflow: "hidden",
-    marginBottom: 10,
+    marginBottom: 12,
   },
   fill: { height: "100%", borderRadius: 8 },
   textContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
   },
-  label: { fontSize: 14, fontWeight: "600" },
-  percent: { fontSize: 14, fontWeight: "bold" },
+  stageMeta: { flex: 1, paddingRight: 10 },
+  label: { fontSize: 14, fontWeight: "600", lineHeight: 20 },
+  percent: { fontSize: 14, fontWeight: "bold", marginTop: 2 },
 });

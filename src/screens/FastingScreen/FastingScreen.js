@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+    Alert,
     SafeAreaView,
     ScrollView,
     Text,
@@ -15,10 +16,7 @@ import FastingHistoryModal from "../../components/FastingHistoryModal";
 import HistoryCard from "../../components/HistoryCard";
 import StageProgressBar from "../../components/StageProgressBar";
 
-const PLANS = [14, 16, 18, 20];
-
 export default function FastingScreen() {
-  // Global State
   const {
     theme,
     fastingPlan,
@@ -27,18 +25,40 @@ export default function FastingScreen() {
     startFast,
     endFast,
     pastFasts = [],
+    deleteFast,
   } = useStore();
 
-  // Local State & Theming
   const [modalVisible, setModalVisible] = useState(false);
   const colors = theme === "dark" ? darkColors : lightColors;
   const styles = createStyles(colors);
 
-  // Business Logic (Custom Hook)
   const timer = useFastingTimer(fastStartTime, fastingPlan);
-
-  // Data Preparation
   const recentFasts = [...pastFasts].reverse().slice(0, 5);
+
+  const handleCompleteFasting = () => {
+    // 8 Hours validation check (8 hours = 28,800,000 milliseconds)
+    const MIN_FAST_MS = 8 * 60 * 60 * 1000;
+
+    if (timer.elapsedMs < MIN_FAST_MS) {
+      Alert.alert(
+        "Fasting Duration Too Short",
+        "Fasting must be at least 8 hours long to be recorded.",
+        [
+          {
+            text: "Keep Fasting",
+            style: "cancel",
+          },
+          {
+            text: "Discard Session",
+            style: "destructive",
+            onPress: () => endFast(false), // Reset timer but don't save to history
+          },
+        ],
+      );
+    } else {
+      endFast(true); // Save successfully to past history
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -46,10 +66,9 @@ export default function FastingScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* --- Plan Selector --- */}
         {!fastStartTime && (
           <View style={styles.planSelector}>
-            {PLANS.map((plan) => (
+            {[14, 16, 18, 20].map((plan) => (
               <TouchableOpacity
                 key={plan}
                 style={[
@@ -71,7 +90,6 @@ export default function FastingScreen() {
           </View>
         )}
 
-        {/* --- Main Timer Display --- */}
         <View style={styles.timerWrapper}>
           <Text style={styles.timerStatus}>
             {fastStartTime
@@ -94,28 +112,26 @@ export default function FastingScreen() {
           )}
         </View>
 
-        {/* --- Biological Progress Bar --- */}
         <StageProgressBar
           progressPercent={timer.progressPercent}
           currentStage={timer.currentStage}
+          nextStage={timer.nextStage}
           isActive={!!fastStartTime}
           colors={colors}
         />
 
-        {/* --- Action Button --- */}
         <TouchableOpacity
           style={[
             styles.actionButton,
             fastStartTime ? styles.endButton : styles.startButton,
           ]}
-          onPress={fastStartTime ? endFast : startFast}
+          onPress={fastStartTime ? handleCompleteFasting : startFast}
         >
           <Text style={styles.actionButtonText}>
-            {fastStartTime ? "End Fast" : "Start Fast"}
+            {fastStartTime ? "Complete Fasting" : "Start Fast"}
           </Text>
         </TouchableOpacity>
 
-        {/* --- Recent Fasts Section --- */}
         <View style={styles.recentSection}>
           <Text style={styles.sectionTitle}>Recent Fasts</Text>
 
@@ -125,6 +141,7 @@ export default function FastingScreen() {
                 key={fast.id || index.toString()}
                 fastData={fast}
                 colors={colors}
+                onDelete={deleteFast}
               />
             ))
           ) : (
@@ -142,12 +159,12 @@ export default function FastingScreen() {
         </View>
       </ScrollView>
 
-      {/* --- History Modal --- */}
       <FastingHistoryModal
         visible={modalVisible}
         onClose={() => setModalVisible(false)}
         pastFasts={[...pastFasts].reverse()}
         colors={colors}
+        onDeleteFast={deleteFast}
       />
     </SafeAreaView>
   );
