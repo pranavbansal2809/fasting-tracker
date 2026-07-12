@@ -2,32 +2,36 @@ import { useEffect, useRef } from "react";
 import { Dimensions, ScrollView, StyleSheet, Text, View } from "react-native";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
-const TICK_SPACING = 10; // Spacing between each 0.1 decimal point
-const ITEM_WIDTH = TICK_SPACING * 10; // 100px total per integer block
+const TICK_SPACING = SCREEN_WIDTH / 36; // Exactly 10px per 0.1 decimal step
+const ITEM_WIDTH = TICK_SPACING * 10; // Exactly 100px per whole number unit
 const CENTER_OFFSET = SCREEN_WIDTH / 2;
 
 export default function WeightMeter({
   value,
   onValueChange,
-  min = 30,
-  max = 180,
+  min = 50,
+  max = 150,
   colors,
 }) {
   const scrollViewRef = useRef(null);
-  const items = Array.from({ length: max - min + 1 }, (_, i) => i + min);
+  const items = Array.from({ length: max - min }, (_, i) => i + min);
 
   useEffect(() => {
     if (scrollViewRef.current) {
       setTimeout(() => {
+        // Offset mapping to precise baseline
         const initialOffset = (value - min) * ITEM_WIDTH;
         scrollViewRef.current.scrollTo({ x: initialOffset, animated: false });
       }, 100);
     }
-  }, [min]);
+  }, [min]); // Re-runs layout lock if bounds change
 
   const handleScroll = (event) => {
     const xOffset = event.nativeEvent.contentOffset.x;
-    const calculatedValue = min + xOffset / ITEM_WIDTH;
+
+    // Strict pixel-to-decimal mapping evaluation
+    const exactDecimalStep = Math.round(xOffset / TICK_SPACING) * 0.1;
+    const calculatedValue = min + exactDecimalStep;
 
     if (calculatedValue >= min && calculatedValue <= max) {
       const roundedValue = parseFloat(calculatedValue.toFixed(1));
@@ -39,7 +43,7 @@ export default function WeightMeter({
 
   return (
     <View style={styles.container}>
-      {/* Target Alignment Center Pointer */}
+      {/* Target Marker Indicator */}
       <View
         style={[styles.centerIndicator, { backgroundColor: colors.primary }]}
       />
@@ -48,42 +52,47 @@ export default function WeightMeter({
         ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
-        snapToInterval={TICK_SPACING}
+        snapToInterval={TICK_SPACING} // Locks dynamically exactly to our 10px subdivision boundaries
         decelerationRate="fast"
         onScroll={handleScroll}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: CENTER_OFFSET - 5 }}
+        contentContainerStyle={{
+          paddingHorizontal: CENTER_OFFSET - TICK_SPACING * 4,
+        }}
       >
         {items.map((item) => (
           <View key={item} style={[styles.integerBlock, { width: ITEM_WIDTH }]}>
             <View style={styles.ticksRow}>
-              {/* 1 Major Tick Line for Whole Number */}
+              {/* Major Unit Marker */}
               <View
                 style={[styles.majorTick, { backgroundColor: colors.text }]}
               />
 
-              {/* 9 Minor Tick Lines for Decimals (.1 to .9) */}
-              {Array.from({ length: 9 }).map((_, index) => (
-                <View
-                  key={index}
-                  style={[
-                    styles.minorTick,
-                    {
-                      backgroundColor: colors.subtext,
-                      left: (index + 1) * TICK_SPACING,
-                      height: index + 1 === 5 ? 18 : 10, // Make 0.5 slightly taller for tracking layout
-                    },
-                  ]}
-                />
-              ))}
+              {/* 9 Subdivision Decimal Markers */}
+              {Array.from({ length: 9 }).map((_, index) => {
+                const step = index + 1;
+                return (
+                  <View
+                    key={index}
+                    style={[
+                      styles.minorTick,
+                      {
+                        backgroundColor: colors.subtext,
+                        left: step * TICK_SPACING,
+                        height: step === 5 ? 18 : 12, // Differentiate the .5 midpoint
+                      },
+                    ]}
+                  />
+                );
+              })}
             </View>
             <Text style={[styles.integerLabel, { color: colors.text }]}>
               {item}
             </Text>
           </View>
         ))}
-        {/* End Cap Boundary Line */}
-        <View style={{ width: 10 }}>
+        {/* Terminating Scale Block */}
+        <View style={{ width: 30 }}>
           <View style={[styles.majorTick, { backgroundColor: colors.text }]} />
           <Text style={[styles.integerLabel, { color: colors.text }]}>
             {max}
@@ -96,34 +105,46 @@ export default function WeightMeter({
 
 const styles = StyleSheet.create({
   container: {
-    height: 90,
+    height: 95,
     alignItems: "center",
     justifyContent: "center",
     marginVertical: 10,
+    position: "relative",
   },
   centerIndicator: {
     position: "absolute",
     top: 0,
     width: 3,
-    height: 45,
+    height: 48,
     borderRadius: 2,
     zIndex: 10,
   },
-  integerBlock: { height: "100%", position: "relative" },
+  integerBlock: {
+    height: "100%",
+    position: "relative",
+  },
   ticksRow: {
     flexDirection: "row",
     width: "100%",
     position: "relative",
-    height: 30,
+    height: 35,
   },
-  majorTick: { width: 2, height: 30, position: "absolute", left: 0 },
-  minorTick: { width: 1, position: "absolute", opacity: 0.5 },
+  majorTick: {
+    width: 2.5,
+    height: 32,
+    position: "absolute",
+    left: 0,
+  },
+  minorTick: {
+    width: 1.5,
+    position: "absolute",
+    opacity: 0.4,
+  },
   integerLabel: {
     fontSize: 13,
     fontWeight: "bold",
-    marginTop: 8,
     position: "absolute",
-    left: -10,
-    top: 25,
+    left: -12,
+    top: 38,
   },
 });

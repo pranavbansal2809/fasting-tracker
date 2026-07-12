@@ -10,23 +10,27 @@ export const useStore = create(
 
       // --- Fasting State ---
       fastingPlan: 16,
-      fastStartTime: null,
+      fastStartTime: null, // Absolute timestamp of when the fast began
       pastFasts: [],
 
       setFastingPlan: (hours) => set({ fastingPlan: hours }),
-      startFast: () => set({ fastStartTime: Date.now() }),
 
-      endFast: (save = true) =>
+      // Accepts an explicit start timestamp from the custom picker
+      startFast: (startTimestamp) => set({ fastStartTime: startTimestamp }),
+
+      // Accepts an explicit end timestamp from the custom picker
+      endFast: (endTimestamp, save = true) =>
         set((state) => {
           if (!state.fastStartTime) return {};
 
-          const durationMs = Date.now() - state.fastStartTime;
+          const durationMs = endTimestamp - state.fastStartTime;
           const newPastFasts = [...(state.pastFasts || [])];
 
           if (save) {
             newPastFasts.push({
               id: Date.now().toString(),
-              endTime: new Date().toISOString(),
+              startTime: state.fastStartTime,
+              endTime: endTimestamp,
               durationMs,
               goal: state.fastingPlan,
             });
@@ -43,7 +47,7 @@ export const useStore = create(
           pastFasts: state.pastFasts.filter((fast) => fast.id !== id),
         })),
 
-      // --- Weight State (Internal storage normalized in KG) ---
+      // --- Weight State (Strictly Baseline KG) ---
       weightLogs: [],
       weightUnit: "kg",
 
@@ -52,21 +56,18 @@ export const useStore = create(
       addWeightLog: (weightInKg, date, overwriteId = null) =>
         set((state) => {
           let updatedLogs = [...state.weightLogs];
+          const parsedWeight = parseFloat(weightInKg); // Enforce mathematical baseline
 
           if (overwriteId) {
             updatedLogs = updatedLogs.map((log) =>
               log.id === overwriteId
-                ? {
-                    ...log,
-                    weight: parseFloat(weightInKg),
-                    date: date.toISOString(),
-                  }
+                ? { ...log, weight: parsedWeight, date: date.toISOString() }
                 : log,
             );
           } else {
             updatedLogs.push({
               id: Date.now().toString(),
-              weight: parseFloat(weightInKg),
+              weight: parsedWeight,
               date: date.toISOString(),
             });
           }

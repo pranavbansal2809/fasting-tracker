@@ -2,7 +2,6 @@
   "expo": {
     "name": "fasting-tracker",
     "slug": "fasting-tracker",
-    "package": "com.test.fasttrack",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -20,6 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
+      "package": "com.test.fastingtracker",
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -30,6 +30,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "0aca37ea-ca1c-4f6b-9e55-b782c12c8325"
+      }
     }
   }
 }

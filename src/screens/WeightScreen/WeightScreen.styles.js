@@ -13,6 +13,32 @@ export const createStyles = (colors) =>
     },
     cardTitle: { ...typography.h3, color: colors.text, marginBottom: 15 },
 
+    // 1. The outer wrapper for the whole chart section
+    chartContainer: {
+      borderRadius: 15,
+      marginBottom: 20,
+      backgroundColor: colors.surface,
+      paddingRight: 30,
+      // Add any container-specific shadows or borders here
+    },
+
+    // 2. The title inside the chart container
+    chartTitle: {
+      ...typography.h3,
+      color: colors.text,
+      marginBottom: 15,
+      padding: 20,
+    },
+
+    // 3. The actual LineChart element styling
+    chartCanvas: {
+      marginVertical: 8,
+      borderRadius: 16,
+      padding: -25,
+      paddingLeft: -10,
+      // Do NOT add padding here, let the chartContainer handle the padding
+    },
+
     // Compact Date Selector + Unit Toggle Inline Row
     controlsRow: {
       flexDirection: "row",

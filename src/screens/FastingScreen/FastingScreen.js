@@ -12,6 +12,7 @@ import { useStore } from "../../store/useStore";
 import { darkColors, lightColors } from "../../theme/colors";
 import { createStyles } from "./FastingScreen.styles";
 
+import CustomDateTimePickerModal from "../../components/CustomDateTimePickerModal";
 import FastingHistoryModal from "../../components/FastingHistoryModal";
 import HistoryCard from "../../components/HistoryCard";
 import StageProgressBar from "../../components/StageProgressBar";
@@ -28,36 +29,52 @@ export default function FastingScreen() {
     deleteFast,
   } = useStore();
 
-  const [modalVisible, setModalVisible] = useState(false);
+  const [historyVisible, setHistoryVisible] = useState(false);
+  const [pickerConfig, setPickerConfig] = useState({
+    visible: false,
+    type: null,
+  }); // type: 'start' | 'end'
+
   const colors = theme === "dark" ? darkColors : lightColors;
   const styles = createStyles(colors);
-
   const timer = useFastingTimer(fastStartTime, fastingPlan);
-  const recentFasts = [...pastFasts].reverse().slice(0, 5);
 
-  const handleCompleteFasting = () => {
-    // 8 Hours validation check (8 hours = 28,800,000 milliseconds)
-    const MIN_FAST_MS = 8 * 60 * 60 * 1000;
+  // Core Overlap Validation Rule
+  const checkOverlap = (newStart, newEnd) => {
+    return pastFasts.some((fast) => {
+      // Overlap evaluates to true if the new timeline intersects the bounds of an existing fast
+      return newStart < fast.endTime && newEnd > fast.startTime;
+    });
+  };
 
-    if (timer.elapsedMs < MIN_FAST_MS) {
-      Alert.alert(
-        "Fasting Duration Too Short",
-        "Fasting must be at least 8 hours long to be recorded.",
-        [
-          {
-            text: "Keep Fasting",
-            style: "cancel",
-          },
-          {
-            text: "Discard Session",
-            style: "destructive",
-            onPress: () => endFast(false), // Reset timer but don't save to history
-          },
-        ],
-      );
-    } else {
-      endFast(true); // Save successfully to past history
+  const handleTimeConfirm = (timestamp) => {
+    if (pickerConfig.type === "start") {
+      // Starting a new fast with a custom time
+      startFast(timestamp);
+    } else if (pickerConfig.type === "end") {
+      // Completing an active fast
+      const durationMs = timestamp - fastStartTime;
+      const MIN_FAST_MS = 8 * 60 * 60 * 1000;
+
+      if (durationMs < MIN_FAST_MS) {
+        Alert.alert(
+          "Too Short",
+          "Fasting must be at least 8 hours long to be recorded.",
+        );
+        return;
+      }
+
+      if (checkOverlap(fastStartTime, timestamp)) {
+        Alert.alert(
+          "Time Overlap",
+          "This time frame overlaps with an already existing fasting session in your history.",
+        );
+        return;
+      }
+
+      endFast(timestamp, true);
     }
+    setPickerConfig({ visible: false, type: null });
   };
 
   return (
@@ -105,11 +122,6 @@ export default function FastingScreen() {
               ? `${timer.isOvertime ? "+" : ""}${timer.formattedRemaining}`
               : "Ready"}
           </Text>
-          {fastStartTime && (
-            <Text style={styles.elapsedSubtext}>
-              Elapsed: {timer.formattedElapsed}
-            </Text>
-          )}
         </View>
 
         <StageProgressBar
@@ -125,7 +137,12 @@ export default function FastingScreen() {
             styles.actionButton,
             fastStartTime ? styles.endButton : styles.startButton,
           ]}
-          onPress={fastStartTime ? handleCompleteFasting : startFast}
+          onPress={() =>
+            setPickerConfig({
+              visible: true,
+              type: fastStartTime ? "end" : "start",
+            })
+          }
         >
           <Text style={styles.actionButtonText}>
             {fastStartTime ? "Complete Fasting" : "Start Fast"}
@@ -134,24 +151,21 @@ export default function FastingScreen() {
 
         <View style={styles.recentSection}>
           <Text style={styles.sectionTitle}>Recent Fasts</Text>
-
-          {recentFasts.length > 0 ? (
-            recentFasts.map((fast, index) => (
+          {pastFasts
+            .slice(-5)
+            .reverse()
+            .map((fast, i) => (
               <HistoryCard
-                key={fast.id || index.toString()}
+                key={fast.id || i}
                 fastData={fast}
                 colors={colors}
                 onDelete={deleteFast}
               />
-            ))
-          ) : (
-            <Text style={styles.emptyText}>No completed fasts yet.</Text>
-          )}
-
+            ))}
           {pastFasts.length > 0 && (
             <TouchableOpacity
               style={styles.fullHistoryButton}
-              onPress={() => setModalVisible(true)}
+              onPress={() => setHistoryVisible(true)}
             >
               <Text style={styles.fullHistoryText}>See Full History</Text>
             </TouchableOpacity>
@@ -160,11 +174,19 @@ export default function FastingScreen() {
       </ScrollView>
 
       <FastingHistoryModal
-        visible={modalVisible}
-        onClose={() => setModalVisible(false)}
+        visible={historyVisible}
+        onClose={() => setHistoryVisible(false)}
         pastFasts={[...pastFasts].reverse()}
         colors={colors}
         onDeleteFast={deleteFast}
+      />
+
+      <CustomDateTimePickerModal
+        visible={pickerConfig.visible}
+        onClose={() => setPickerConfig({ visible: false, type: null })}
+        onConfirm={handleTimeConfirm}
+        initialDate={Date.now()}
+        colors={colors}
       />
     </SafeAreaView>
   );

@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
     Alert,
     Dimensions,
@@ -13,10 +12,17 @@ import {
 } from "react-native";
 import { LineChart } from "react-native-chart-kit";
 
+import CustomDateTimePickerModal from "../../components/CustomDateTimePickerModal";
 import WeightMeter from "../../components/WeightMeter";
 import { useStore } from "../../store/useStore";
 import { darkColors, lightColors } from "../../theme/colors";
 import { createStyles } from "./WeightScreen.styles";
+
+const SCREEN_WIDTH = Dimensions.get("window").width;
+const CHART_PADDING_LEFT = 50;
+const VISIBLE_DAYS = 5;
+const DAY_COLUMN_WIDTH =
+  (SCREEN_WIDTH - 40 - CHART_PADDING_LEFT) / VISIBLE_DAYS;
 
 export default function WeightScreen() {
   const {
@@ -27,8 +33,8 @@ export default function WeightScreen() {
     setWeightUnit,
     theme,
   } = useStore();
+  const chartScrollViewRef = useRef(null);
 
-  // 1. Decouple Local Toggle UI from Global Async Storage recalculation loops
   const [localUnit, setLocalUnit] = useState(weightUnit);
   const [currentValue, setCurrentValue] = useState(
     weightUnit === "kg" ? 70.0 : 154.0,
@@ -43,99 +49,120 @@ export default function WeightScreen() {
   const kgToLbs = (kg) => parseFloat((kg * 2.20462).toFixed(1));
   const lbsToKg = (lbs) => parseFloat((lbs / 2.20462).toFixed(1));
 
-  // Handle Asynchronous Unit Conversion Processing in the background
   const handleUnitToggle = (selectedUnit) => {
     if (selectedUnit === localUnit) return;
 
-    // UI responds instantly
+    // UI state shifts first, decoupling mathematical background lag completely
+    const convertedValue =
+      selectedUnit === "kg" ? lbsToKg(currentValue) : kgToLbs(currentValue);
     setLocalUnit(selectedUnit);
+    setCurrentValue(convertedValue);
 
-    // Defer heavy data recalculation loop to avoid freezing interactions
-    setTimeout(() => {
-      setWeightUnit(selectedUnit);
-      setCurrentValue(
-        selectedUnit === "kg" ? lbsToKg(currentValue) : kgToLbs(currentValue),
-      );
-    }, 16);
+    setTimeout(() => setWeightUnit(selectedUnit), 0);
   };
 
   const handleSave = () => {
     const targetKgValue =
       localUnit === "kg" ? currentValue : lbsToKg(currentValue);
-
-    // 2. Validate calendar date duplicates
     const selectedDateString = date.toDateString();
     const existingLogForDay = weightLogs.find(
       (log) => new Date(log.date).toDateString() === selectedDateString,
     );
 
     if (existingLogForDay) {
-      Alert.alert(
-        "Entry Already Exists",
-        "You have already logged a weight reading for this day. Do you want to update it with your new reading?",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Overwrite",
-            onPress: () =>
-              addWeightLog(targetKgValue, date, existingLogForDay.id),
-          },
-        ],
-      );
+      Alert.alert("Entry Exists", "Update today's reading?", [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Overwrite",
+          onPress: () =>
+            addWeightLog(targetKgValue, date, existingLogForDay.id),
+        },
+      ]);
     } else {
       addWeightLog(targetKgValue, date);
     }
   };
 
-  // 3. Imputation (Carry-Forward Line-Graph generation) over the last 7 distinct calendar days
-  const generateImputedTimeline = () => {
+  // Timeline Imputation
+  const generateMonthlyRollingTimeline = () => {
     const timelineData = [];
     const timelineLabels = [];
+    const todayIndex = 15;
     const now = new Date();
 
-    for (let i = 6; i >= 0; i--) {
-      const day = new Date();
-      day.setDate(now.getDate() - i);
-      const dayString = day.toDateString();
-
+    for (let i = -15; i <= 14; i++) {
+      const targetDay = new Date();
+      targetDay.setDate(now.getDate() + i);
       timelineLabels.push(
-        day.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+        targetDay.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        }),
       );
 
-      const preciseMatch = weightLogs.find(
-        (log) => new Date(log.date).toDateString() === dayString,
-      );
-
-      if (preciseMatch) {
-        timelineData.push(preciseMatch.weight);
+      if (i > 0) {
+        timelineData.push(null);
       } else {
-        // Carry Forward: Locate closest previous chronologically recorded log entry
-        const previousLogs = weightLogs.filter(
-          (log) => new Date(log.date) < day,
+        const preciseMatch = weightLogs.find(
+          (log) =>
+            new Date(log.date).toDateString() === targetDay.toDateString(),
         );
-        if (previousLogs.length > 0) {
-          timelineData.push(previousLogs[previousLogs.length - 1].weight);
-        } else if (weightLogs.length > 0) {
-          timelineData.push(weightLogs[0].weight); // Fallback to earliest recorded
+        if (preciseMatch) {
+          timelineData.push(preciseMatch.weight);
         } else {
+          const previousLogs = weightLogs.filter(
+            (log) => new Date(log.date) < targetDay,
+          );
           timelineData.push(
-            localUnit === "kg" ? currentValue : lbsToKg(currentValue),
-          ); // Global fallback baseline
+            previousLogs.length > 0
+              ? previousLogs[previousLogs.length - 1].weight
+              : localUnit === "kg"
+                ? currentValue
+                : lbsToKg(currentValue),
+          );
         }
       }
     }
 
-    // Convert values to match selected metric preferences
-    const displayDataset = timelineData.map((kgVal) =>
-      localUnit === "kg"
-        ? parseFloat(kgVal.toFixed(1))
-        : parseFloat(kgToLbs(kgVal).toFixed(1)),
+    const structuredDataset = timelineData.map((val) =>
+      val === null
+        ? 0
+        : localUnit === "kg"
+          ? parseFloat(val.toFixed(1))
+          : parseFloat(kgToLbs(val).toFixed(1)),
     );
 
-    return { labels: timelineLabels, datasets: [{ data: displayDataset }] };
+    return {
+      labels: timelineLabels,
+      datasets: [
+        {
+          data: structuredDataset,
+          getDotColor: (v, i) =>
+            i > todayIndex ? "transparent" : colors.secondary,
+          renderDataPoints: (i) => i <= todayIndex,
+        },
+      ],
+      todayIndex,
+    };
   };
 
-  const imputedChartData = generateImputedTimeline();
+  const monthlyChartConfig = generateMonthlyRollingTimeline();
+  const totalChartWidth = DAY_COLUMN_WIDTH * 30 + CHART_PADDING_LEFT;
+
+  const chartConfigParams = {
+    backgroundColor: colors.surface,
+    backgroundGradientFrom: colors.surface,
+    backgroundGradientTo: colors.surface,
+    decimalPlaces: 1,
+    color: (opacity = 1) => `rgba(187, 134, 252, ${opacity})`,
+    labelColor: (opacity = 1) =>
+      `rgba(${isDark ? "255, 255, 255" : "0, 0, 0"}, ${opacity})`,
+    style: { borderRadius: 16 },
+    propsForLabels: { dx: 15, fontWeight: "bold" },
+    propsForDots: { r: "4", strokeWidth: "5", stroke: colors.secondary },
+  };
+
+  // Prepare local list data for the history segment below
   const displayLogsList = weightLogs.map((log) => ({
     ...log,
     displayWeight:
@@ -150,9 +177,9 @@ export default function WeightScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {/* --- 1. Log Weight Input Card --- */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Log Weight</Text>
-
           <View style={styles.controlsRow}>
             <TouchableOpacity
               style={styles.datePickerBtn}
@@ -208,7 +235,9 @@ export default function WeightScreen() {
             <Text style={{ fontSize: 16 }}>{localUnit}</Text>
           </Text>
 
+          {/* Key prop violently destroys race-condition unit bounces by fully destroying/rebuilding the instance tree */}
           <WeightMeter
+            key={localUnit}
             value={currentValue}
             onValueChange={setCurrentValue}
             min={localUnit === "kg" ? 30 : 65}
@@ -216,75 +245,77 @@ export default function WeightScreen() {
             colors={colors}
           />
 
-          {showDatePicker && (
-            <DateTimePicker
-              value={date}
-              mode="date"
-              display="default"
-              maximumDate={new Date()}
-              onChange={(event, selectedDate) => {
-                setShowDatePicker(false);
-                if (selectedDate) setDate(selectedDate);
-              }}
-            />
-          )}
+          <CustomDateTimePickerModal
+            visible={showDatePicker}
+            onClose={() => setShowDatePicker(false)}
+            onConfirm={(t) => {
+              setDate(new Date(t));
+              setShowDatePicker(false);
+            }}
+            initialDate={date.getTime()}
+            colors={colors}
+          />
 
           <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
             <Text style={styles.saveButtonText}>Save Log</Text>
           </TouchableOpacity>
         </View>
 
-        {/* 4. Scrollable Weight Graph Window Wrapper Container */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>
+        {/* --- 2. Chart Component --- */}
+        <View style={[styles.chartContainer, { position: "relative" }]}>
+          <Text style={styles.chartTitle}>
             Weight Trend ({localUnit.toUpperCase()})
           </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+
+          <ScrollView
+            ref={chartScrollViewRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="normal"
+          >
             <LineChart
-              data={imputedChartData}
-              width={Math.max(Dimensions.get("window").width - 60, 480)} // Enforce scroll runway width bounds
+              data={monthlyChartConfig}
+              width={totalChartWidth}
               height={220}
-              chartConfig={{
-                backgroundColor: colors.surface,
-                backgroundGradientFrom: colors.surface,
-                backgroundGradientTo: colors.surface,
-                decimalPlaces: 1,
-                color: (opacity = 1) => `rgba(187, 134, 252, ${opacity})`,
-                labelColor: (opacity = 1) =>
-                  `rgba(${isDark ? "255, 255, 255" : "0, 0, 0"}, ${opacity})`,
-                style: { borderRadius: 16 },
-                propsForDots: {
-                  r: "4",
-                  strokeWidth: "2",
-                  stroke: colors.secondary,
-                },
-              }}
+              chartConfig={chartConfigParams}
               bezier
-              style={styles.chart}
+              style={styles.chartCanvas} /* Applied canvas style here */
+              decorator={() => null}
             />
           </ScrollView>
         </View>
 
+        {/* --- 3. Restored Recent Logs History Segment --- */}
         <View style={styles.historyContainer}>
           <Text style={styles.historyTitle}>Recent Logs</Text>
-          {[...displayLogsList].reverse().map((log) => (
-            <View key={log.id} style={styles.historyItem}>
-              <View>
-                <Text style={styles.historyDate}>
-                  {new Date(log.date).toDateString()}
-                </Text>
-                <Text style={styles.historyWeight}>
-                  {log.displayWeight} {localUnit}
-                </Text>
+          {displayLogsList.length > 0 ? (
+            [...displayLogsList].reverse().map((log) => (
+              <View key={log.id} style={styles.historyItem}>
+                <View>
+                  <Text style={styles.historyDate}>
+                    {new Date(log.date).toDateString()}
+                  </Text>
+                  <Text style={styles.historyWeight}>
+                    {log.displayWeight} {localUnit}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => deleteWeightLog(log.id)}
+                  style={styles.deleteBtn}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={20}
+                    color={colors.error}
+                  />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                onPress={() => deleteWeightLog(log.id)}
-                style={styles.deleteBtn}
-              >
-                <Ionicons name="trash-outline" size={20} color={colors.error} />
-              </TouchableOpacity>
-            </View>
-          ))}
+            ))
+          ) : (
+            <Text style={styles.emptyText}>
+              No logs yet. Add your first weight reading above!
+            </Text>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
